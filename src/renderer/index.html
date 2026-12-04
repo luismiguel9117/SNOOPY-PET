@@ -13,6 +13,40 @@
   <div id="notes-layer"></div>
   <canvas id="pet-canvas"></canvas>
 
+  <!-- Menú radial de círculos que se despliega al acercar el cursor a la casita roja -->
+  <div id="house-radial-menu" aria-hidden="true"></div>
+
+  <!-- Creador / editor de notas flotantes personalizadas -->
+  <div id="custom-note-overlay" aria-hidden="true">
+    <form id="custom-note-card" class="custom-note-card" autocomplete="off">
+      <div class="custom-note-head">
+        <span id="custom-note-heading">✏️ Nueva nota flotante</span>
+        <button type="button" id="custom-note-close-btn" class="panel-close" title="Cerrar">×</button>
+      </div>
+      <div class="custom-note-body">
+        <input id="custom-note-title-input" type="text" class="custom-note-input" maxlength="44" placeholder="Título (ej. Pendientes, Idea...)" />
+        <textarea id="custom-note-text-input" class="custom-note-textarea" rows="4" maxlength="500" placeholder="Escribe tu nota personalizada aquí..."></textarea>
+        <div class="custom-note-colors-row">
+          <span class="custom-note-label">Color:</span>
+          <div class="note-color-swatches" id="note-color-swatches">
+            <button type="button" class="color-swatch active" data-color="yellow" title="Amarillo Post-it"></button>
+            <button type="button" class="color-swatch" data-color="cream" title="Papel Clásico"></button>
+            <button type="button" class="color-swatch" data-color="pink" title="Rosa Pastel"></button>
+            <button type="button" class="color-swatch" data-color="blue" title="Azul Cielo"></button>
+          </div>
+        </div>
+        <label class="custom-note-deliver-row" id="custom-note-deliver-wrap">
+          <input id="custom-note-deliver-chk" type="checkbox" />
+          <span>🐾 Que Snoopy la traiga arrastrando</span>
+        </label>
+        <div class="custom-note-actions">
+          <button type="button" id="custom-note-cancel-btn" class="guard-btn secondary">Cancelar</button>
+          <button type="submit" id="custom-note-save-btn" class="guard-btn">📌 Pegar nota</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
   <!-- Globito de diálogo minimalista sobre Snoopy para ingresar contraseña -->
   <form id="guard-bubble" autocomplete="off" aria-hidden="true">
     <div id="guard-bubble-msg" class="guard-bubble-msg">¿Contraseña? 🐾</div>

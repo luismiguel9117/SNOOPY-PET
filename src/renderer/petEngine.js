@@ -46,6 +46,93 @@ class SnoopyPetEngine {
     this.panelHeaderEl = document.getElementById('panel-header');
     this.panelCloseBtnEl = document.getElementById('panel-close-btn');
 
+    // Menú radial de círculos alrededor de la casita roja
+    this.radialMenuEl = document.getElementById('house-radial-menu');
+    this.radialOpen = false;
+    this.radialActiveGroup = null;
+    this.radialCloseAt = 0;
+    this.radialPrimaryEls = [];
+    this.radialSubEls = [];
+    this.radialGroups = [
+      {
+        id: 'outfits',
+        icon: '👕',
+        label: 'Trajes',
+        items: [
+          { img: '../assets/rig/classic_thumb.png', label: 'Clásico', cmd: 'outfit_classic' },
+          { img: '../assets/rig/snoopy_dino.png', label: 'Dino', cmd: 'outfit_dino' },
+          { img: '../assets/rig/cold_5_puffer.png', label: 'Invierno', cmd: 'outfit_puffer' },
+          { img: '../assets/rig/police_1_patrol.png', label: 'Policía', cmd: 'outfit_police' },
+          { img: '../assets/rig/joe_cool.png', label: 'Joe Cool', cmd: 'outfit_joecool' },
+          { img: '../assets/rig/christmas/xmas_10.png', label: 'Navidad', cmd: 'outfit_santa' }
+        ]
+      },
+      {
+        id: 'scenes',
+        icon: '🎬',
+        label: 'Escenas',
+        items: [
+          { icon: '🎵', label: 'Baile', cmd: 'happy_dance' },
+          { icon: '🎅', label: 'Show Xmas', cmd: 'christmas' },
+          { icon: '✈️', label: 'Barón', cmd: 'aviator' },
+          { icon: '🍖', label: 'Comida', cmd: 'feed_snoopy' },
+          { icon: '💤', label: 'Dormir', cmd: 'sleep_doghouse' },
+          { icon: '🎧', label: 'Música', cmd: 'listen_music' }
+        ]
+      },
+      {
+        id: 'notes',
+        icon: '📝',
+        label: 'Notas',
+        primaryClass: 'primary-note',
+        directCmd: 'open_custom_note',
+        items: [
+          { icon: '✏️', label: 'Mi nota', cmd: 'open_custom_note' },
+          { icon: '📜', label: 'Snoopy', cmd: 'bring_note' },
+          { icon: '📷', label: 'Polaroid', cmd: 'bring_polaroid' },
+          { icon: '🧹', label: 'Limpiar', cmd: 'clear_notes' }
+        ]
+      },
+      {
+        id: 'fun',
+        icon: '🐾',
+        label: 'Juegos',
+        items: [
+          { icon: '🖱️', label: 'Robar', cmd: 'steal_cursor' },
+          { icon: '💭', label: 'Frase', cmd: 'say_thought' },
+          { icon: '🐤', label: 'Woodstock', cmd: 'summon_woodstock' },
+          { icon: '📖', label: 'Leer', cmd: 'read_book' }
+        ]
+      },
+      {
+        id: 'house',
+        icon: '⚙️',
+        label: 'Casa',
+        items: [
+          { icon: '🛡️', label: 'Bloquear', cmd: 'guard_house' },
+          { icon: '✨', label: 'Panel', cmd: 'open_panel' },
+          { icon: '🔊', label: 'Sonido', cmd: 'toggle_sound' },
+          { icon: '⏸', label: 'Pausar', cmd: 'toggle_pause' }
+        ]
+      }
+    ];
+
+    // Creador / editor de notas flotantes personalizadas
+    this.customNoteOverlayEl = document.getElementById('custom-note-overlay');
+    this.customNoteCardEl = document.getElementById('custom-note-card');
+    this.customNoteHeadingEl = document.getElementById('custom-note-heading');
+    this.customNoteTitleInputEl = document.getElementById('custom-note-title-input');
+    this.customNoteTextInputEl = document.getElementById('custom-note-text-input');
+    this.customNoteColorSwatchesEl = document.getElementById('note-color-swatches');
+    this.customNoteDeliverWrapEl = document.getElementById('custom-note-deliver-wrap');
+    this.customNoteDeliverChkEl = document.getElementById('custom-note-deliver-chk');
+    this.customNoteCloseBtnEl = document.getElementById('custom-note-close-btn');
+    this.customNoteCancelBtnEl = document.getElementById('custom-note-cancel-btn');
+    this.customNoteSaveBtnEl = document.getElementById('custom-note-save-btn');
+    this.customNoteOpen = false;
+    this.customNoteColor = 'yellow';
+    this.editingNoteObj = null;
+
     // Tarjeta flotante de actualización + info de app
     this.updateBannerEl = document.getElementById('update-banner');
     this.updateHeadingEl = document.getElementById('update-banner-heading');
@@ -307,6 +394,7 @@ class SnoopyPetEngine {
 
     this._bindEvents();
     this._setupIPC();
+    this._restoreCustomNotes();
     this._lastFrame = performance.now();
     requestAnimationFrame((now) => this._loop(now));
   }
@@ -371,6 +459,7 @@ class SnoopyPetEngine {
         }
       } else if (e.button === 0 && this._isPointOnDoghouse(e.clientX, e.clientY)) {
         this.draggingHouse = true;
+        this._closeHouseRadial();
         this.houseDragOffsetX = this.doghouse.x - e.clientX;
       } else if (this.guardMode && e.button === 0) {
         if (this.guardBubbleOpen) {
@@ -468,7 +557,9 @@ class SnoopyPetEngine {
         this.draggingHouse = false;
       }
       if (this.draggingNote) {
+        const wasCustom = Boolean(this.draggingNote.isCustom);
         this.draggingNote = null;
+        if (wasCustom) this._saveCustomNotes();
       }
       if (this.draggingPanel) {
         this.draggingPanel = null;
@@ -479,12 +570,20 @@ class SnoopyPetEngine {
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (this.customNoteOpen) {
+          this._closeCustomNoteModal();
+          return;
+        }
         if (this.guardBubbleOpen) {
           this._closeGuardBubble();
           return;
         }
         if (this.panelOpen) {
           this._closeControlPanel();
+          return;
+        }
+        if (this.radialOpen) {
+          this._closeHouseRadial();
           return;
         }
         if (this.pet.state === 'grab_cursor' || this.pet.state === 'stalk') {
@@ -601,6 +700,97 @@ class SnoopyPetEngine {
       });
     }
 
+    // Eventos del creador / editor de notas flotantes personalizadas
+    if (this.customNoteCloseBtnEl) {
+      this.customNoteCloseBtnEl.addEventListener('click', () => this._closeCustomNoteModal());
+    }
+    if (this.customNoteCancelBtnEl) {
+      this.customNoteCancelBtnEl.addEventListener('click', () => this._closeCustomNoteModal());
+    }
+    if (this.customNoteOverlayEl) {
+      this.customNoteOverlayEl.addEventListener('mousedown', (e) => {
+        if (e.target === this.customNoteOverlayEl) this._closeCustomNoteModal();
+      });
+    }
+    if (this.customNoteColorSwatchesEl) {
+      this.customNoteColorSwatchesEl.addEventListener('click', (e) => {
+        const sw = e.target.closest('.color-swatch');
+        if (!sw) return;
+        this.customNoteColor = sw.dataset.color || 'yellow';
+        this.customNoteColorSwatchesEl.querySelectorAll('.color-swatch').forEach((b) => {
+          b.classList.toggle('active', b === sw);
+        });
+      });
+    }
+    if (this.customNoteTextInputEl) {
+      this.customNoteTextInputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          if (this.customNoteCardEl) this.customNoteCardEl.requestSubmit();
+        }
+      });
+    }
+    if (this.customNoteCardEl) {
+      this.customNoteCardEl.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = (this.customNoteTitleInputEl.value || '').trim() || 'Mi nota 🐾';
+        const body = (this.customNoteTextInputEl.value || '').trim();
+        if (!body) {
+          this.customNoteTextInputEl.focus();
+          return;
+        }
+        const color = this.customNoteColor || 'yellow';
+        const deliverBySnoopy = Boolean(this.customNoteDeliverChkEl && this.customNoteDeliverChkEl.checked);
+
+        if (this.editingNoteObj) {
+          const n = this.editingNoteObj;
+          n.title = title;
+          n.body = body;
+          n.color = color;
+          n.el.className = `snoopy-note user-custom-note color-${color}`;
+          const tEl = n.el.querySelector('.snoopy-note-title');
+          const bEl = n.el.querySelector('.snoopy-note-body');
+          if (tEl) tEl.textContent = `📌 ${title}`;
+          if (bEl) bEl.textContent = body;
+          this._saveCustomNotes();
+          this._closeCustomNoteModal();
+          this._showToast('✏️ Nota actualizada');
+        } else {
+          this._closeCustomNoteModal();
+          if (deliverBySnoopy && !this.guardMode) {
+            this.pet.pendingCustomNote = {
+              id: `cn_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+              title,
+              body,
+              color
+            };
+            this._startBringItem('custom');
+            this._showToast('🐾 ¡Snoopy va por tu nota personalizada!');
+          } else {
+            const existingCustom = this.notes.filter((n) => n.isCustom).length;
+            const x = Math.max(
+              24,
+              Math.min(this.screenW - 270, this.doghouse.x - 270 - (existingCustom % 3) * 26)
+            );
+            const y = Math.max(
+              70,
+              Math.min(this.taskbarY - 220, this.doghouse.y - 290 - (existingCustom % 3) * 22)
+            );
+            this._createCustomFloatingNote({
+              id: `cn_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+              title,
+              body,
+              color,
+              x,
+              y
+            });
+            this.sound.playTypewriter();
+            this._showToast('📌 Nota flotante creada');
+          }
+        }
+      });
+    }
+
     // Eventos de la tarjeta flotante de actualizaciones
     const hideUpdateBanner = () => {
       this.updateBannerOpen = false;
@@ -694,6 +884,7 @@ class SnoopyPetEngine {
         this.petStrokeAccum = Math.max(0, this.petStrokeAccum - 2.5);
       }
 
+      this._updateHouseRadial(pt.x, pt.y);
       this._updateClickThrough(pt.x, pt.y);
     });
 
@@ -804,7 +995,7 @@ class SnoopyPetEngine {
 
   _updateClickThrough(cx, cy) {
     if (!window.snoopyAPI) return;
-    if (this.guardMode || this.pwdSetupOpen) {
+    if (this.guardMode || this.pwdSetupOpen || this.customNoteOpen) {
       if (this.ignoreMouse) {
         this.ignoreMouse = false;
         window.snoopyAPI.setIgnoreMouse(false);
@@ -815,7 +1006,17 @@ class SnoopyPetEngine {
 
     if (this.isDraggingPet || this.draggingHouse || this.draggingNote || this.draggingPanel || this.menuOpen) {
       interactive = true;
-    } else if (this.updateBannerOpen && this.updateBannerEl) {
+    } else if (this.radialOpen) {
+      const allRadial = [...this.radialPrimaryEls, ...this.radialSubEls];
+      for (const el of allRadial) {
+        const rr = el.getBoundingClientRect();
+        if (cx >= rr.left - 10 && cx <= rr.right + 10 && cy >= rr.top - 10 && cy <= rr.bottom + 10) {
+          interactive = true;
+          break;
+        }
+      }
+    }
+    if (!interactive && this.updateBannerOpen && this.updateBannerEl) {
       const ur = this.updateBannerEl.getBoundingClientRect();
       if (cx >= ur.left - 4 && cx <= ur.right + 4 && cy >= ur.top - 4 && cy <= ur.bottom + 4) {
         interactive = true;
@@ -849,6 +1050,400 @@ class SnoopyPetEngine {
       this.ignoreMouse = shouldIgnore;
       window.snoopyAPI.setIgnoreMouse(shouldIgnore);
     }
+  }
+
+  _getDoghouseHub() {
+    return {
+      x: this.doghouse.x,
+      y: this.doghouse.y - 62 * this.doghouse.scale
+    };
+  }
+
+  _computeArcRange(hubX, count, radius) {
+    // Arco amplio alrededor de la casita roja con espacio generoso entre cada círculo
+    let startDeg = -168;
+    let endDeg = -12;
+    if (hubX > this.screenW - (radius + 64)) {
+      // Casita cerca del borde derecho -> abanico amplio hacia arriba e izquierda
+      startDeg = -182;
+      endDeg = -66;
+    } else if (hubX < radius + 64) {
+      // Casita cerca del borde izquierdo -> abanico amplio hacia arriba y derecha
+      startDeg = -114;
+      endDeg = 2;
+    }
+    const angles = [];
+    for (let i = 0; i < count; i++) {
+      const ratio = count === 1 ? 0.5 : i / (count - 1);
+      angles.push((startDeg + (endDeg - startDeg) * ratio) * (Math.PI / 180));
+    }
+    return angles;
+  }
+
+  _updateHouseRadial(cx, cy) {
+    if (!this.radialMenuEl) return;
+    const canShow =
+      this.doghouse.visible &&
+      !this.guardMode &&
+      !this.pwdSetupOpen &&
+      !this.customNoteOpen &&
+      !this.draggingHouse &&
+      !this.isDraggingPet &&
+      !this.menuOpen;
+
+    if (!canShow) {
+      if (this.radialOpen) this._closeHouseRadial();
+      return;
+    }
+
+    const hub = this._getDoghouseHub();
+    const dist = Math.hypot(cx - hub.x, cy - hub.y);
+    const nearHouse = this._isPointOnDoghouse(cx, cy) || dist <= 88 * this.doghouse.scale;
+
+    if (!this.radialOpen) {
+      if (nearHouse) {
+        this._openHouseRadial();
+      }
+      return;
+    }
+
+    // Detectar qué círculo primario está tocando el cursor (funciona a 60Hz incluso sin foco de ventana!)
+    for (const el of this.radialPrimaryEls) {
+      const rr = el.getBoundingClientRect();
+      if (cx >= rr.left - 8 && cx <= rr.right + 8 && cy >= rr.top - 8 && cy <= rr.bottom + 8) {
+        const grp = this.radialGroups.find((g) => g.id === el.dataset.groupId);
+        if (grp && this.radialActiveGroup !== grp.id) {
+          this._openRadialSubGroup(grp);
+        }
+        break;
+      }
+    }
+
+    // Mientras esté abierto, verificar si el cursor sigue sobre la casita o dentro de la zona del menú radial
+    let inside = nearHouse || (dist <= (this.radialActiveGroup ? 265 : 190) && cy <= this.doghouse.y + 16);
+    if (!inside) {
+      const allRadial = [...this.radialPrimaryEls, ...this.radialSubEls];
+      for (const el of allRadial) {
+        const rr = el.getBoundingClientRect();
+        if (cx >= rr.left - 18 && cx <= rr.right + 18 && cy >= rr.top - 18 && cy <= rr.bottom + 18) {
+          inside = true;
+          break;
+        }
+      }
+    }
+
+    const now = performance.now();
+    if (inside) {
+      this.radialCloseAt = 0;
+    } else if (!this.radialCloseAt) {
+      this.radialCloseAt = now + 380;
+    } else if (now >= this.radialCloseAt) {
+      this._closeHouseRadial();
+    }
+  }
+
+  _openHouseRadial() {
+    if (!this.radialMenuEl || this.radialOpen) return;
+    this.radialOpen = true;
+    this.radialActiveGroup = null;
+    this.radialCloseAt = 0;
+    this.radialMenuEl.innerHTML = '';
+    this.radialPrimaryEls = [];
+    this.radialSubEls = [];
+
+    const hub = this._getDoghouseHub();
+    const r1 = 136 * Math.max(0.92, Math.min(1.16, this.doghouse.scale));
+    const angles = this._computeArcRange(hub.x, this.radialGroups.length, r1);
+
+    this.radialGroups.forEach((group, idx) => {
+      const ang = angles[idx];
+      const tx = Math.max(36, Math.min(this.screenW - 36, hub.x + Math.cos(ang) * r1));
+      const ty = Math.max(38, Math.min(this.taskbarY - 28, hub.y + Math.sin(ang) * r1));
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `radial-node primary ${group.primaryClass || ''}`;
+      btn.dataset.groupId = group.id;
+      btn.style.left = `${hub.x}px`;
+      btn.style.top = `${hub.y}px`;
+      btn.style.transitionDelay = `${idx * 24}ms`;
+      btn.innerHTML = `
+        <span class="radial-circle">${group.icon}</span>
+        <span class="radial-label">${group.label}</span>
+      `;
+
+      btn.addEventListener('mouseenter', () => {
+        this.radialCloseAt = 0;
+        this._openRadialSubGroup(group, ang);
+      });
+
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (group.directCmd) {
+          this._closeHouseRadial();
+          this._handleCommand(group.directCmd);
+        } else {
+          this._openRadialSubGroup(group, ang);
+        }
+      });
+
+      this.radialMenuEl.appendChild(btn);
+      this.radialPrimaryEls.push(btn);
+
+      requestAnimationFrame(() => {
+        btn.style.left = `${tx}px`;
+        btn.style.top = `${ty}px`;
+        btn.classList.add('visible');
+      });
+    });
+  }
+
+  _clearRadialSubs() {
+    for (const el of this.radialSubEls) el.remove();
+    this.radialSubEls = [];
+  }
+
+  _openRadialSubGroup(group, parentAngle) {
+    if (!this.radialOpen || !this.radialMenuEl) return;
+    if (this.radialActiveGroup === group.id) return;
+    this.radialActiveGroup = group.id;
+
+    this.radialPrimaryEls.forEach((el) => {
+      el.classList.toggle('active', el.dataset.groupId === group.id);
+    });
+    this._clearRadialSubs();
+
+    const hub = this._getDoghouseHub();
+    const r2 = 214 * Math.max(0.92, Math.min(1.14, this.doghouse.scale));
+    const items = group.items || [];
+    const angles = this._computeArcRange(hub.x, items.length, r2);
+
+    // Origen visual: posición del círculo padre para que los sub-círculos broten de él
+    const parentEl = this.radialPrimaryEls.find((el) => el.dataset.groupId === group.id);
+    const startX = parentEl ? parseFloat(parentEl.style.left) || hub.x : hub.x;
+    const startY = parentEl ? parseFloat(parentEl.style.top) || hub.y : hub.y;
+
+    items.forEach((item, idx) => {
+      const ang = angles[idx];
+      const tx = Math.max(34, Math.min(this.screenW - 34, hub.x + Math.cos(ang) * r2));
+      const ty = Math.max(36, Math.min(this.taskbarY - 26, hub.y + Math.sin(ang) * r2));
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'radial-node sub';
+      btn.style.left = `${startX}px`;
+      btn.style.top = `${startY}px`;
+      btn.style.transitionDelay = `${idx * 18}ms`;
+      const content = item.img
+        ? `<img src="${item.img}" alt="${item.label}" draggable="false" />`
+        : item.icon;
+      btn.innerHTML = `
+        <span class="radial-circle">${content}</span>
+        <span class="radial-label">${item.label}</span>
+      `;
+
+      btn.addEventListener('mouseenter', () => {
+        this.radialCloseAt = 0;
+      });
+
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this._closeHouseRadial();
+        this._handleCommand(item.cmd);
+        this._syncPanelUI();
+      });
+
+      this.radialMenuEl.appendChild(btn);
+      this.radialSubEls.push(btn);
+
+      requestAnimationFrame(() => {
+        btn.style.left = `${tx}px`;
+        btn.style.top = `${ty}px`;
+        btn.classList.add('visible');
+      });
+    });
+  }
+
+  _closeHouseRadial() {
+    if (!this.radialOpen && !this.radialPrimaryEls.length) return;
+    this.radialOpen = false;
+    this.radialActiveGroup = null;
+    this.radialCloseAt = 0;
+    this._clearRadialSubs();
+    for (const el of this.radialPrimaryEls) el.remove();
+    this.radialPrimaryEls = [];
+    if (this.radialMenuEl) this.radialMenuEl.innerHTML = '';
+  }
+
+  _openCustomNoteModal(editNoteObj = null) {
+    if (!this.customNoteOverlayEl || this.guardMode) return;
+    this._closeHouseRadial();
+    this._closeContextMenu();
+    this.editingNoteObj = editNoteObj;
+    this.customNoteOpen = true;
+
+    if (editNoteObj) {
+      if (this.customNoteHeadingEl) this.customNoteHeadingEl.textContent = '✏️ Editar nota flotante';
+      if (this.customNoteSaveBtnEl) this.customNoteSaveBtnEl.textContent = '💾 Guardar cambios';
+      if (this.customNoteDeliverWrapEl) this.customNoteDeliverWrapEl.style.display = 'none';
+      this.customNoteTitleInputEl.value = editNoteObj.title || '';
+      this.customNoteTextInputEl.value = editNoteObj.body || '';
+      this.customNoteColor = editNoteObj.color || 'yellow';
+    } else {
+      if (this.customNoteHeadingEl) this.customNoteHeadingEl.textContent = '✏️ Nueva nota flotante';
+      if (this.customNoteSaveBtnEl) this.customNoteSaveBtnEl.textContent = '📌 Pegar nota';
+      if (this.customNoteDeliverWrapEl) this.customNoteDeliverWrapEl.style.display = 'flex';
+      if (this.customNoteDeliverChkEl) this.customNoteDeliverChkEl.checked = false;
+      this.customNoteTitleInputEl.value = '';
+      this.customNoteTextInputEl.value = '';
+      this.customNoteColor = 'yellow';
+    }
+
+    if (this.customNoteColorSwatchesEl) {
+      this.customNoteColorSwatchesEl.querySelectorAll('.color-swatch').forEach((b) => {
+        b.classList.toggle('active', b.dataset.color === this.customNoteColor);
+      });
+    }
+
+    this.customNoteOverlayEl.classList.add('active');
+    if (window.snoopyAPI) {
+      this.ignoreMouse = false;
+      window.snoopyAPI.focusWindow();
+    }
+    setTimeout(() => {
+      if (this.customNoteTextInputEl) this.customNoteTextInputEl.focus();
+    }, 35);
+  }
+
+  _closeCustomNoteModal() {
+    this.customNoteOpen = false;
+    this.editingNoteObj = null;
+    if (this.customNoteOverlayEl) this.customNoteOverlayEl.classList.remove('active');
+  }
+
+  _saveCustomNotes() {
+    try {
+      const payload = this.notes
+        .filter((n) => n.isCustom)
+        .map((n) => ({
+          id: n.id,
+          title: n.title,
+          body: n.body,
+          color: n.color,
+          x: parseFloat(n.el.style.left) || 120,
+          y: parseFloat(n.el.style.top) || 120
+        }));
+      localStorage.setItem('snoopy_custom_notes_v1', JSON.stringify(payload));
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }
+
+  _restoreCustomNotes() {
+    try {
+      const raw = localStorage.getItem('snoopy_custom_notes_v1');
+      if (!raw) return;
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list)) return;
+      for (const item of list.slice(0, 12)) {
+        if (!item || !item.body) continue;
+        const safeX = Math.max(12, Math.min(this.screenW - 260, Number(item.x) || 140));
+        const safeY = Math.max(24, Math.min(this.taskbarY - 140, Number(item.y) || 140));
+        this._createCustomFloatingNote(
+          {
+            id: item.id || `cn_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+            title: String(item.title || 'Mi nota 🐾'),
+            body: String(item.body),
+            color: ['yellow', 'cream', 'pink', 'blue'].includes(item.color) ? item.color : 'yellow',
+            x: safeX,
+            y: safeY
+          },
+          { skipSave: true }
+        );
+      }
+    } catch {
+      // Ignorar errores de parseo
+    }
+  }
+
+  _createCustomFloatingNote(data, opts = {}) {
+    const color = ['yellow', 'cream', 'pink', 'blue'].includes(data.color) ? data.color : 'yellow';
+    const el = document.createElement('div');
+    el.className = `snoopy-note user-custom-note color-${color}${opts.draggingIn ? ' dragging-in' : ''}`;
+    el.style.left = `${data.x}px`;
+    el.style.top = `${data.y}px`;
+    el.innerHTML = `
+      <div class="snoopy-note-header">
+        <span class="snoopy-note-title"></span>
+        <div class="snoopy-note-header-btns">
+          <button type="button" class="snoopy-note-edit" title="Editar nota">✎</button>
+          <button type="button" class="snoopy-note-close" title="Cerrar nota">×</button>
+        </div>
+      </div>
+      <div class="snoopy-note-body"></div>
+    `;
+    el.querySelector('.snoopy-note-title').textContent = `📌 ${data.title}`;
+    el.querySelector('.snoopy-note-body').textContent = data.body;
+
+    const noteObj = {
+      el,
+      isCustom: true,
+      id: data.id,
+      title: data.title,
+      body: data.body,
+      color
+    };
+    this.notes.push(noteObj);
+
+    const closeNote = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (this.pet.activeNoteEl === el) {
+        this.pet.activeNoteEl = null;
+        this.pet.noteStage = null;
+        this.triggerAction('walk');
+      }
+      if (this.draggingNote && this.draggingNote.el === el) {
+        this.draggingNote = null;
+      }
+      el.remove();
+      this.notes = this.notes.filter((n) => n !== noteObj);
+      this._saveCustomNotes();
+    };
+
+    const openEdit = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this._openCustomNoteModal(noteObj);
+    };
+
+    const closeBtn = el.querySelector('.snoopy-note-close');
+    closeBtn.addEventListener('mousedown', closeNote);
+    closeBtn.addEventListener('click', closeNote);
+    el.addEventListener('contextmenu', closeNote);
+
+    const editBtn = el.querySelector('.snoopy-note-edit');
+    editBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+    editBtn.addEventListener('click', openEdit);
+    el.querySelector('.snoopy-note-body').addEventListener('dblclick', openEdit);
+
+    const dragHandle = el.querySelector('.snoopy-note-header');
+    dragHandle.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.snoopy-note-close, .snoopy-note-edit')) return;
+      const rect = el.getBoundingClientRect();
+      this.draggingNote = {
+        el,
+        isCustom: true,
+        offX: e.clientX - rect.left,
+        offY: e.clientY - rect.top
+      };
+    });
+
+    this.notesLayer.appendChild(el);
+    if (!opts.skipSave) this._saveCustomNotes();
+    return el;
   }
 
   _isPointOnPet(x, y) {
@@ -1007,6 +1602,9 @@ class SnoopyPetEngine {
         break;
       case 'say_thought':
         this._triggerRandomThought();
+        break;
+      case 'open_custom_note':
+        this._openCustomNoteModal(null);
         break;
       case 'guard_house':
         this._closeControlPanel();
@@ -1662,9 +2260,12 @@ class SnoopyPetEngine {
   }
 
   _createFloatingCard(x, y, kind) {
-    while (this.notes.length >= 3) {
-      const oldest = this.notes.shift();
+    // Limitar solo las notas aleatorias de Snoopy para nunca borrar notas personalizadas del usuario
+    const mischiefNotes = this.notes.filter((n) => !n.isCustom);
+    while (mischiefNotes.length >= 3) {
+      const oldest = mischiefNotes.shift();
       oldest.el.remove();
+      this.notes = this.notes.filter((n) => n !== oldest);
     }
 
     const el = document.createElement('div');
@@ -1740,6 +2341,7 @@ class SnoopyPetEngine {
   _clearAllNotes() {
     for (const n of this.notes) n.el.remove();
     this.notes = [];
+    this._saveCustomNotes();
   }
 
   _spawnWoodstock() {
@@ -2170,7 +2772,17 @@ class SnoopyPetEngine {
           if (dist < 22) {
             const noteX = p.noteSide === -1 ? -220 : this.screenW + 10;
             const noteY = Math.max(60, p.y - 125);
-            p.activeNoteEl = this._createFloatingCard(noteX, noteY, p.noteKind || 'note');
+            if (p.noteKind === 'custom' && p.pendingCustomNote) {
+              const payload = p.pendingCustomNote;
+              p.pendingCustomNote = null;
+              p.activeNoteEl = this._createCustomFloatingNote(
+                { ...payload, x: noteX, y: noteY },
+                { draggingIn: true }
+              );
+              this.sound.playTypewriter();
+            } else {
+              p.activeNoteEl = this._createFloatingCard(noteX, noteY, p.noteKind || 'note');
+            }
             p.noteStage = 'pull_in';
             p.targetX =
               p.noteSide === -1
@@ -2193,6 +2805,7 @@ class SnoopyPetEngine {
             if (p.activeNoteEl) p.activeNoteEl.classList.remove('dragging-in');
             p.activeNoteEl = null;
             p.noteStage = null;
+            this._saveCustomNotes();
             this.triggerAction('happy_dance');
           } else {
             const dir = dx > 0 ? 1 : -1;

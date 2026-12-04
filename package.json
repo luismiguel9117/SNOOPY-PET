@@ -1,6 +1,6 @@
 {
   "name": "snoopy-desktop-pet",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Versión animada y viva de Snoopy como mascota de escritorio estilo Desktop Goose",
   "author": "Luis Miguel",
   "main": "src/main.js",
