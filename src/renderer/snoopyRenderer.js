@@ -62,7 +62,8 @@ class SnoopyRenderer {
       santaBody1: '../assets/rig/christmas/santa_body_1.png',
       santaBody2: '../assets/rig/christmas/santa_body_2.png',
       santaBoot: '../assets/rig/christmas/santa_boot.png',
-      danceSheet: '../assets/rig/dance_sheet.png'
+      danceSheet: '../assets/rig/dance_sheet.png',
+      glassPress: '../assets/rig/snoopy_glass_press.png'
     };
 
     let remaining = Object.keys(files).length;
@@ -414,10 +415,14 @@ class SnoopyRenderer {
     ctx.save();
     ctx.translate(pet.x, pet.y);
 
-    // Sombra de contacto dinámica
+    const peekZoom = pet.state === 'screen_peek' ? (pet.peekZoom || 1) : 1;
+    const isPressedOnGlass = pet.state === 'screen_peek' && pet.peekPhase === 3 && this.parts.glassPress;
+
+    // Sombra de contacto dinámica (se desvanece cuando Snoopy se pega al vidrio)
     const airDist = Math.max(0, pet.groundY - pet.y);
-    const shadowAlpha = Math.max(0.04, 0.22 - airDist * 0.0012);
-    const shadowScale = Math.max(0.45, 1 - airDist * 0.0025);
+    const shadowFade = isPressedOnGlass ? 0.08 : 1;
+    const shadowAlpha = Math.max(0.03, (0.22 - airDist * 0.0012) * shadowFade);
+    const shadowScale = Math.max(0.45, 1 - airDist * 0.0025) * Math.min(1.8, peekZoom);
     ctx.save();
     ctx.translate(0, airDist);
     ctx.fillStyle = `rgba(15, 23, 42, ${shadowAlpha.toFixed(3)})`;
@@ -428,47 +433,60 @@ class SnoopyRenderer {
     ctx.fill();
     ctx.restore();
 
-    ctx.scale(pet.facing * pet.scale * pet.squashX, pet.scale * pet.squashY);
+    const drawFacing = isPressedOnGlass ? 1 : pet.facing;
+    ctx.scale(
+      drawFacing * pet.scale * peekZoom * pet.squashX,
+      pet.scale * peekZoom * pet.squashY
+    );
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    if (pet.state === 'christmas') {
-      this._drawChristmasSequence(ctx, pet, t);
-    } else if (pet.state === 'get_cold') {
-      this._drawGetColdSequence(ctx, pet, t);
-    } else if (pet.state === 'happy_dance' && this.parts.danceSheet) {
-      this._drawRealDanceScene(ctx, pet, t);
-    } else if (pet.state === 'read_book' && this.parts.reading) {
+    // Durante las fases de acercarse / alejarse de la pantalla, delegar la caminata al traje actual
+    const renderPet =
+      pet.state === 'screen_peek' && !isPressedOnGlass
+        ? { ...pet, state: pet.peekPhase === 1 ? 'idle' : 'walk' }
+        : pet;
+
+    if (isPressedOnGlass) {
+      this._drawScreenGlassPress(ctx, pet, t);
+    } else if (renderPet.state === 'christmas') {
+      this._drawChristmasSequence(ctx, renderPet, t);
+    } else if (renderPet.state === 'get_cold') {
+      this._drawGetColdSequence(ctx, renderPet, t);
+    } else if (renderPet.state === 'happy_dance' && this.parts.danceSheet) {
+      this._drawRealDanceScene(ctx, renderPet, t);
+    } else if (renderPet.state === 'read_book' && this.parts.reading) {
       this._drawRelaxedSprite(ctx, this.parts.reading, t, 'read');
-    } else if (pet.state === 'listen_music' && this.parts.music) {
+    } else if (renderPet.state === 'listen_music' && this.parts.music) {
       this._drawRelaxedSprite(ctx, this.parts.music, t, 'music');
-    } else if (pet.state === 'petted' && pet.outfit === 'classic' && !pet.isPoliceGuard && this.parts.hug) {
+    } else if (renderPet.state === 'petted' && renderPet.outfit === 'classic' && !renderPet.isPoliceGuard && this.parts.hug) {
       this._drawRelaxedSprite(ctx, this.parts.hug, t, 'hug');
-    } else if (pet.state === 'aviator' && this.parts.aviator) {
+    } else if (renderPet.state === 'aviator' && this.parts.aviator) {
       this._drawAviatorReal(ctx, t);
-    } else if ((pet.isPoliceGuard || pet.outfit === 'police') && pet.state !== 'sleep' && this.parts.policePatrolBody) {
-      this._drawPoliceReal(ctx, pet, t);
-    } else if (pet.outfit === 'santa' && pet.state !== 'sleep' && this.parts.xmas10) {
-      this._drawSantaReal(ctx, pet, t);
-    } else if (pet.outfit === 'dino' && pet.state !== 'sleep' && this.parts.dino) {
-      this._drawDinoReal(ctx, pet, t);
-    } else if (pet.outfit === 'joecool' && pet.state !== 'sleep') {
-      this._drawJoeCoolReal(ctx, pet, t);
-    } else if (pet.outfit === 'puffer' && pet.state !== 'sleep' && this.parts.pufferBody) {
-      this._drawPufferReal(ctx, pet, t);
-    } else if (pet.state === 'sleep') {
-      this._drawSleepingReal(ctx, pet, t);
+    } else if ((renderPet.isPoliceGuard || renderPet.outfit === 'police') && renderPet.state !== 'sleep' && this.parts.policePatrolBody) {
+      this._drawPoliceReal(ctx, renderPet, t);
+    } else if (renderPet.outfit === 'santa' && renderPet.state !== 'sleep' && this.parts.xmas10) {
+      this._drawSantaReal(ctx, renderPet, t);
+    } else if (renderPet.outfit === 'dino' && renderPet.state !== 'sleep' && this.parts.dino) {
+      this._drawDinoReal(ctx, renderPet, t);
+    } else if (renderPet.outfit === 'joecool' && renderPet.state !== 'sleep') {
+      this._drawJoeCoolReal(ctx, renderPet, t);
+    } else if (renderPet.outfit === 'puffer' && renderPet.state !== 'sleep' && this.parts.pufferBody) {
+      this._drawPufferReal(ctx, renderPet, t);
+    } else if (renderPet.state === 'sleep') {
+      this._drawSleepingReal(ctx, renderPet, t);
     } else {
-      this._drawCutoutSnoopyReal(ctx, pet, t);
+      this._drawCutoutSnoopyReal(ctx, renderPet, t);
     }
 
     ctx.restore();
 
     // Globito de pensamiento o diálogo estilo Peanuts (sin voltear horizontalmente)
     if (pet.speechText && pet.speechTimer > 0) {
+      const bubbleTopY = Math.max(92, pet.y - 116 * pet.scale * peekZoom);
       this._drawSpeechBubble(
         pet.x,
-        pet.y - 116 * pet.scale,
+        bubbleTopY,
         pet.speechText,
         pet.speechStyle || 'speech',
         pet.speechTimer,
@@ -646,6 +664,39 @@ class SnoopyRenderer {
     ctx.translate(dx, dy);
     ctx.scale(sx, sy);
     ctx.drawImage(img, -w * 0.5, -h + 4, w, h);
+    ctx.restore();
+  }
+
+  /**
+   * Snoopy aplastando su cachete y patitas contra el cristal de la pantalla mirando al usuario!
+   * Incluye respiración suave y un vaho sutil de condensación sobre el vidrio.
+   */
+  _drawScreenGlassPress(ctx, pet, t) {
+    const img = this.parts.glassPress;
+    if (!img) return;
+
+    const breath = Math.sin(t * 2.5);
+    const sx = 1 + breath * 0.016;
+    const sy = 1 - breath * 0.014;
+    const wiggle = Math.sin(t * 1.4) * 0.015;
+    const dw = 114;
+    const dh = 114;
+
+    ctx.save();
+    ctx.rotate(wiggle);
+    ctx.scale(sx, sy);
+
+    // Sutil halo de vidrio empañado alrededor de la mejilla/patitas pegadas
+    const fogAlpha = 0.14 + Math.max(0, breath) * 0.12;
+    const grad = ctx.createRadialGradient(-2, -62, 4, -2, -62, 34);
+    grad.addColorStop(0, `rgba(224, 242, 254, ${fogAlpha.toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(-2, -62, 34, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.drawImage(img, -dw * 0.5, -dh + 4, dw, dh);
     ctx.restore();
   }
 

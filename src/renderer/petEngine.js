@@ -72,12 +72,12 @@ class SnoopyPetEngine {
         icon: '🎬',
         label: 'Escenas',
         items: [
+          { icon: '👀', label: 'Pantalla', cmd: 'screen_peek' },
           { icon: '🎵', label: 'Baile', cmd: 'happy_dance' },
           { icon: '🎅', label: 'Show Xmas', cmd: 'christmas' },
           { icon: '✈️', label: 'Barón', cmd: 'aviator' },
           { icon: '🍖', label: 'Comida', cmd: 'feed_snoopy' },
-          { icon: '💤', label: 'Dormir', cmd: 'sleep_doghouse' },
-          { icon: '🎧', label: 'Música', cmd: 'listen_music' }
+          { icon: '💤', label: 'Dormir', cmd: 'sleep_doghouse' }
         ]
       },
       {
@@ -1447,11 +1447,12 @@ class SnoopyPetEngine {
   }
 
   _isPointOnPet(x, y) {
-    const s = this.pet.scale;
+    const z = this.pet.state === 'screen_peek' ? (this.pet.peekZoom || 1) : 1;
+    const s = this.pet.scale * z;
     if (this.pet.state === 'sleep') {
       return Math.abs(x - this.pet.x) <= 52 * s && y >= this.pet.y - 54 * s && y <= this.pet.y + 8;
     }
-    return Math.abs(x - this.pet.x) <= 44 * s && y >= this.pet.y - 90 * s && y <= this.pet.y + 8;
+    return Math.abs(x - this.pet.x) <= 46 * s && y >= this.pet.y - 96 * s && y <= this.pet.y + 8;
   }
 
   _isPointOnDoghouse(x, y) {
@@ -1598,6 +1599,7 @@ class SnoopyPetEngine {
       case 'read_book':
       case 'listen_music':
       case 'christmas':
+      case 'screen_peek':
         this.triggerAction(cmd);
         break;
       case 'say_thought':
@@ -1966,6 +1968,25 @@ class SnoopyPetEngine {
       this.pet.speechTimer = 2.6;
       this.sound.playHeart();
       this._spawnSnowflakes(6);
+    } else if (action === 'screen_peek') {
+      // 4 fases: 1) Se queda quieto curioso -> 2) Se acerca caminando a la pantalla ->
+      //          3) Se queda pegado mirando la pantalla -> 4) Se despega y vuelve atrás!
+      this.pet.state = 'screen_peek';
+      this.pet.peekElapsed = 0;
+      this.pet.peekPhase = 1;
+      this.pet.peekZoom = 1;
+      this.pet.peekStartX = this.pet.x;
+      this.pet.peekStartY = this.pet.y;
+      // Asegurar que quede bien visible sin pegarse demasiado a un borde extremo
+      this.pet.peekTargetX = Math.max(190, Math.min(this.screenW - 190, this.pet.x));
+      this.pet.stateTimer = 10.2;
+      this.pet.vx = 0;
+      this.pet.vy = 0;
+      this._spawnBang('?');
+      this.pet.speechStyle = 'thought';
+      this.pet.speechText = '¿Mmm... qué haces?';
+      this.pet.speechMaxTimer = 1.6;
+      this.pet.speechTimer = 1.6;
     } else if (action === 'get_cold') {
       // Secuencia completa "¡Hace frío!": tiembla -> saca chaqueta de caja -> se la pone -> gorrito -> camina con chaqueta!
       this.pet.state = 'get_cold';
@@ -2214,6 +2235,8 @@ class SnoopyPetEngine {
     this.pet.lastSetCursorX = null;
     this.pet.lastSetCursorY = null;
     this.pet.grabStruggle = 0;
+    this.pet.peekZoom = 1;
+    this.pet.peekPhase = 0;
     this.doghouse.rumble = false;
     if (this.pet.state === 'drag_note' && this.pet.activeNoteEl) {
       this.pet.activeNoteEl.classList.remove('dragging-in');
@@ -2449,13 +2472,15 @@ class SnoopyPetEngine {
       this.triggerAction('sit_sniff');
     } else if (r < 0.79) {
       this.triggerAction('happy_dance');
-    } else if (r < 0.87 && this.doghouse.visible) {
+    } else if (r < 0.855) {
+      this.triggerAction('screen_peek');
+    } else if (r < 0.90 && this.doghouse.visible) {
       this.triggerAction(Math.random() < 0.55 ? 'sleep_doghouse' : 'aviator');
-    } else if (r < 0.91 && this.pet.outfit === 'classic') {
+    } else if (r < 0.93 && this.pet.outfit === 'classic') {
       this.triggerAction('get_cold');
-    } else if (r < 0.945) {
+    } else if (r < 0.96) {
       this.triggerAction(Math.random() < 0.5 ? 'read_book' : 'listen_music');
-    } else if (r < 0.975) {
+    } else if (r < 0.98) {
       this.triggerAction('sleep');
     } else {
       this.pet.state = 'idle';
@@ -2906,6 +2931,68 @@ class SnoopyPetEngine {
           this._syncPanelUI();
           this._triggerSquash(1.12, 0.9);
           this.triggerAction('walk');
+        }
+      } else if (p.state === 'screen_peek') {
+        p.vx = 0;
+        p.vy = 0;
+        p.peekElapsed = (p.peekElapsed || 0) + dt;
+        const el = p.peekElapsed;
+        const liftMax = Math.min(135, this.screenH * 0.14);
+
+        if (el < 1.35) {
+          // Fase 1: Se queda completamente quieto observando con curiosidad
+          p.peekPhase = 1;
+          p.peekZoom = 1;
+        } else if (el < 3.45) {
+          // Fase 2: Se comienza a acercar caminando directo hacia la pantalla!
+          p.peekPhase = 2;
+          const u = (el - 1.35) / 2.1;
+          const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+          p.peekZoom = 1 + e * 1.35; // Crece suavemente de 1x a 2.35x
+          p.walkPhase += dt * (7.5 + e * 4.5);
+          p.x = (p.peekStartX ?? p.x) + ((p.peekTargetX ?? p.x) - (p.peekStartX ?? p.x)) * e;
+          p.y = (p.peekStartY ?? this.taskbarY) - e * liftMax;
+          p.groundY = this.taskbarY;
+        } else if (el < 8.8) {
+          // Fase 3: ¡Pegado aplastando el cachete y patitas contra la pantalla!
+          if (p.peekPhase < 3) {
+            p.peekPhase = 3;
+            p.peekZoom = 2.35;
+            p.y = (p.peekStartY ?? this.taskbarY) - liftMax;
+            this._triggerSquash(1.18, 0.85);
+            this.sound.playLand();
+            const peekLines = [
+              '¿QUÉ ESTÁS\nVIENDO? 👀',
+              'HOLA...\n¿ME VES? 🐾',
+              'ESTÁ FRÍO\nESTE VIDRIO...',
+              '¿YA TERMINASTE\nDE TRABAJAR?'
+            ];
+            p.speechStyle = 'thought';
+            p.speechText = peekLines[Math.floor(Math.random() * peekLines.length)];
+            p.speechMaxTimer = 4.6;
+            p.speechTimer = 4.6;
+          }
+          p.peekZoom = 2.35;
+        } else {
+          // Fase 4: Se despega del cristal y vuelve caminando hacia atrás
+          if (p.peekPhase < 4) {
+            p.peekPhase = 4;
+            this._triggerSquash(0.9, 1.12);
+          }
+          const u = Math.min(1, (el - 8.8) / 1.4);
+          const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+          p.peekZoom = 2.35 - e * 1.35;
+          p.walkPhase += dt * 8.0;
+          p.y = (p.peekStartY ?? this.taskbarY) - (1 - e) * liftMax;
+          p.groundY = this.taskbarY;
+        }
+
+        if (p.stateTimer <= 0) {
+          p.peekZoom = 1;
+          p.peekPhase = 0;
+          p.y = this.taskbarY;
+          p.groundY = this.taskbarY;
+          this._chooseNextState();
         }
       } else if (p.state === 'happy_dance') {
         p.vx *= 0.85;

@@ -382,6 +382,8 @@ function updateTrayMenu() {
     { label: '📖 Leer un libro', click: () => sendCommand('read_book') },
     { label: '🎧 Escuchar música', click: () => sendCommand('listen_music') },
     { label: '🎵 Happy Dance', click: () => sendCommand('happy_dance') },
+    { label: '👀 Pegarse a la pantalla', click: () => sendCommand('screen_peek') },
+    { label: '✏️ Crear nota flotante', click: () => sendCommand('open_custom_note') },
     { label: '💤 Dormir sobre la casita roja', click: () => sendCommand('sleep_doghouse') },
     { label: '🐾 Perseguir ratón juguetón', click: () => sendCommand('chase_cursor') },
     { label: '🐤 Llamar a Woodstock', click: () => sendCommand('summon_woodstock') },
