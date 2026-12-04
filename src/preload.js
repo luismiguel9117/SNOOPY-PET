@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('snoopyAPI', {
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   onScreenMetrics: (cb) => ipcRenderer.on('screen-metrics', (_e, data) => cb(data)),
   onCursorUpdate: (cb) => ipcRenderer.on('cursor-update', (_e, data) => cb(data)),
+  onTypingBoxUpdate: (cb) => ipcRenderer.on('typing-box-update', (_e, data) => cb(data)),
   onCommand: (cb) => ipcRenderer.on('pet-command', (_e, cmd) => cb(cmd)),
   onUpdateEvent: (cb) => ipcRenderer.on('update-event', (_e, data) => cb(data)),
   onAutoLaunchChanged: (cb) => ipcRenderer.on('auto-launch-changed', (_e, enabled) => cb(enabled))

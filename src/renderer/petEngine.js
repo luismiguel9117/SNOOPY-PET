@@ -98,6 +98,7 @@ class SnoopyPetEngine {
         icon: '🐾',
         label: 'Juegos',
         items: [
+          { icon: '🔍', label: 'Lupa', cmd: 'loupe_inspect' },
           { icon: '🖱️', label: 'Robar', cmd: 'steal_cursor' },
           { icon: '💭', label: 'Frase', cmd: 'say_thought' },
           { icon: '🐤', label: 'Woodstock', cmd: 'summon_woodstock' },
@@ -132,6 +133,14 @@ class SnoopyPetEngine {
     this.customNoteOpen = false;
     this.customNoteColor = 'yellow';
     this.editingNoteObj = null;
+
+    // Detector de escritura en cuadros de texto (para sacar la lupa y observar!)
+    this.typingWatcher = {
+      active: false,
+      rect: null,
+      lastSeenAt: 0,
+      cooldownUntil: 0
+    };
 
     // Tarjeta flotante de actualización + info de app
     this.updateBannerEl = document.getElementById('update-banner');
@@ -729,6 +738,18 @@ class SnoopyPetEngine {
           if (this.customNoteCardEl) this.customNoteCardEl.requestSubmit();
         }
       });
+      this.customNoteTextInputEl.addEventListener('input', () => {
+        if (this.customNoteCardEl) {
+          this._handleTypingBoxSignal(this.customNoteCardEl.getBoundingClientRect(), true);
+        }
+      });
+    }
+    if (this.customNoteTitleInputEl) {
+      this.customNoteTitleInputEl.addEventListener('input', () => {
+        if (this.customNoteCardEl) {
+          this._handleTypingBoxSignal(this.customNoteCardEl.getBoundingClientRect(), true);
+        }
+      });
     }
     if (this.customNoteCardEl) {
       this.customNoteCardEl.addEventListener('submit', (e) => {
@@ -889,6 +910,16 @@ class SnoopyPetEngine {
     });
 
     window.snoopyAPI.onCommand((cmd) => this._handleCommand(cmd));
+
+    if (window.snoopyAPI.onTypingBoxUpdate) {
+      window.snoopyAPI.onTypingBoxUpdate((data) => {
+        if (!data || !data.active) {
+          this.typingWatcher.active = false;
+          return;
+        }
+        this._handleTypingBoxSignal(data, false);
+      });
+    }
 
     if (window.snoopyAPI.getAppInfo) {
       window.snoopyAPI.getAppInfo().then((info) => {
@@ -1600,6 +1631,7 @@ class SnoopyPetEngine {
       case 'listen_music':
       case 'christmas':
       case 'screen_peek':
+      case 'loupe_inspect':
         this.triggerAction(cmd);
         break;
       case 'say_thought':
@@ -1968,6 +2000,18 @@ class SnoopyPetEngine {
       this.pet.speechTimer = 2.6;
       this.sound.playHeart();
       this._spawnSnowflakes(6);
+    } else if (action === 'loupe_inspect') {
+      // Modo manual: Snoopy saca su lupa y camina cerca del cursor (o del último cuadro de texto) para inspeccionar
+      const refRect =
+        this.typingWatcher.active && this.typingWatcher.rect
+          ? this.typingWatcher.rect
+          : {
+              left: this.cursor.x - 30,
+              top: this.cursor.y - 20,
+              right: this.cursor.x + 30,
+              bottom: this.cursor.y + 20
+            };
+      this._startLoupeInspect(refRect, true);
     } else if (action === 'screen_peek') {
       // 4 fases: 1) Se queda quieto curioso -> 2) Se acerca caminando a la pantalla ->
       //          3) Se queda pegado mirando la pantalla -> 4) Se despega y vuelve atrás!
@@ -2229,6 +2273,74 @@ class SnoopyPetEngine {
       this.pet.stateTimer = 11 + Math.random() * 8;
       this.doghouse.rumble = false;
     }
+  }
+
+  _handleTypingBoxSignal(rect, isLocalNote = false) {
+    if (!rect || this.guardMode || this.paused || this.isDraggingPet || this.pet.jump) return;
+    const now = performance.now();
+    this.typingWatcher.active = true;
+    this.typingWatcher.rect = {
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom
+    };
+    this.typingWatcher.lastSeenAt = now;
+
+    // Si ya está mirando con la lupa, actualizar posición suavemente y dar un pequeño pulso curioso!
+    if (this.pet.state === 'loupe_watch' || this.pet.state === 'loupe_approach') {
+      const spot = this._computeLoupeSpot(this.typingWatcher.rect);
+      this.pet.targetX = spot.x;
+      this.pet.targetY = spot.y;
+      this.pet.loupeFaceDir = spot.facing;
+      this.pet.loupePulse = 1;
+      if (this.pet.state === 'loupe_watch' && Math.random() < 0.22) {
+        this.pet.loupePoseIdx = ((this.pet.loupePoseIdx || 0) + 1) % 4;
+      }
+      return;
+    }
+
+    // Respetar acciones especiales en curso y cooldown (salvo al escribir en nuestra propia nota flotante!)
+    const busyStates = ['christmas', 'get_cold', 'screen_peek', 'grab_cursor', 'drag_note', 'eat', 'go_eat', 'dragged'];
+    if (busyStates.includes(this.pet.state)) return;
+    if (!isLocalNote && now < this.typingWatcher.cooldownUntil) return;
+
+    this._startLoupeInspect(this.typingWatcher.rect, false);
+  }
+
+  _computeLoupeSpot(rect) {
+    const padX = 64 * this.pet.scale;
+    const leftSpace = rect.left;
+    const rightSpace = this.screenW - rect.right;
+    // Elegir el costado con más espacio libre fuera del recuadro para NO tapar lo que escribes!
+    const standLeft = leftSpace >= rightSpace && leftSpace > 95;
+    const x = standLeft
+      ? Math.max(58, rect.left - padX)
+      : Math.min(this.screenW - 58, rect.right + padX);
+    const y = Math.max(125, Math.min(this.taskbarY, rect.bottom + 18));
+    const facing = standLeft ? 1 : -1;
+    return { x, y, facing };
+  }
+
+  _startLoupeInspect(rect, manual = false) {
+    if (this.pet.onRoof) {
+      this._hopOffRoofThen(() => this._startLoupeInspect(rect, manual));
+      return;
+    }
+    this._cancelSpecialState();
+    this.falling = false;
+    const spot = this._computeLoupeSpot(rect);
+    this.pet.state = 'loupe_approach';
+    this.pet.targetX = spot.x;
+    this.pet.targetY = spot.y;
+    this.pet.loupeFaceDir = spot.facing;
+    this.pet.loupeManual = Boolean(manual);
+    this.pet.loupeElapsed = 0;
+    this.pet.loupePoseTimer = 0;
+    this.pet.loupePoseIdx = 0;
+    this.pet.loupePulse = 0;
+    this.pet.stateTimer = manual ? 9.5 : 32;
+    this._spawnBang('🔍');
   }
 
   _cancelSpecialState() {
@@ -2931,6 +3043,74 @@ class SnoopyPetEngine {
           this._syncPanelUI();
           this._triggerSquash(1.12, 0.9);
           this.triggerAction('walk');
+        }
+      } else if (p.state === 'loupe_approach') {
+        const dx = p.targetX - p.x;
+        const dy = p.targetY - p.y;
+        const dist = Math.hypot(dx, dy);
+        const now = performance.now();
+        const typingTimedOut = !p.loupeManual && now - this.typingWatcher.lastSeenAt > 3600;
+
+        if (typingTimedOut || p.stateTimer <= 0) {
+          this.typingWatcher.cooldownUntil = now + 12000;
+          this._chooseNextState();
+        } else if (dist < 18) {
+          p.state = 'loupe_watch';
+          p.vx = 0;
+          p.vy = 0;
+          p.facing = p.loupeFaceDir || 1;
+          p.loupeElapsed = 0;
+          p.loupePoseTimer = 1.2;
+          p.loupePoseIdx = 0;
+          p.stateTimer = p.loupeManual ? 6.8 : 30;
+          this._triggerSquash(1.08, 0.94);
+          const inspectPhrases = [
+            'HMM... INTERESANTE 🔍',
+            'A VER QUÉ\nESCRIBES... 🔍',
+            '¡QUÉ BUENA\nREDACCIÓN! 👀',
+            'INSPECCIONANDO\nCADA LETRA 🔍',
+            'SIGUE ESCRIBIENDO,\nYO SOLO MIRO 🐾'
+          ];
+          p.speechStyle = 'thought';
+          p.speechText = inspectPhrases[Math.floor(Math.random() * inspectPhrases.length)];
+          p.speechMaxTimer = 3.8;
+          p.speechTimer = 3.8;
+        } else {
+          const spd = 215;
+          p.vx += ((dx / dist) * spd - p.vx) * Math.min(1, dt * 9);
+          p.vy += ((dy / dist) * spd - p.vy) * Math.min(1, dt * 9);
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.groundY = p.y;
+          if (Math.abs(dx) > 4) p.facing = dx > 0 ? 1 : -1;
+          p.walkPhase += dt * 11;
+        }
+      } else if (p.state === 'loupe_watch') {
+        p.vx *= 0.8;
+        p.vy *= 0.8;
+        p.loupeElapsed = (p.loupeElapsed || 0) + dt;
+        p.loupePulse = Math.max(0, (p.loupePulse || 0) - dt * 3.5);
+        p.loupePoseTimer = (p.loupePoseTimer || 0) - dt;
+        if (p.loupePoseTimer <= 0) {
+          p.loupePoseTimer = 1.15 + Math.random() * 0.9;
+          p.loupePoseIdx = ((p.loupePoseIdx || 0) + 1) % 4;
+        }
+        // Reajustar suavemente si el cuadro de texto se movió o si el usuario bajó de línea
+        const dx = p.targetX - p.x;
+        const dy = p.targetY - p.y;
+        if (Math.hypot(dx, dy) > 28) {
+          p.x += dx * Math.min(1, dt * 3.2);
+          p.y += dy * Math.min(1, dt * 3.2);
+          p.groundY = p.y;
+        }
+        p.facing = p.loupeFaceDir || p.facing;
+
+        const now = performance.now();
+        const stoppedTyping = !p.loupeManual && now - this.typingWatcher.lastSeenAt > 3200;
+        if (stoppedTyping || p.stateTimer <= 0) {
+          this.typingWatcher.cooldownUntil = now + 14000;
+          this._triggerSquash(0.92, 1.08);
+          this._chooseNextState();
         }
       } else if (p.state === 'screen_peek') {
         p.vx = 0;

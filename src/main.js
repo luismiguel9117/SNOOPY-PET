@@ -39,6 +39,7 @@ let mainWindow = null;
 let tray = null;
 let cursorController = null;
 let cursorPollInterval = null;
+let typingPollInterval = null;
 let updateCheckInterval = null;
 let isManualUpdateCheck = false;
 let updaterWired = false;
@@ -383,6 +384,7 @@ function updateTrayMenu() {
     { label: '🎧 Escuchar música', click: () => sendCommand('listen_music') },
     { label: '🎵 Happy Dance', click: () => sendCommand('happy_dance') },
     { label: '👀 Pegarse a la pantalla', click: () => sendCommand('screen_peek') },
+    { label: '🔍 Modo Lupa (Inspeccionar)', click: () => sendCommand('loupe_inspect') },
     { label: '✏️ Crear nota flotante', click: () => sendCommand('open_custom_note') },
     { label: '💤 Dormir sobre la casita roja', click: () => sendCommand('sleep_doghouse') },
     { label: '🐾 Perseguir ratón juguetón', click: () => sendCommand('chase_cursor') },
@@ -656,7 +658,37 @@ function createWindow() {
 app.whenReady().then(() => {
   appState.autoLaunch = getAutoLaunchState();
   cursorController = new CursorController();
+  cursorController.onTypingBox = (phys) => {
+    if (!mainWindow || mainWindow.isDestroyed() || appState.guardLocked || appState.paused) return;
+    if (!phys || !phys.active) {
+      mainWindow.webContents.send('typing-box-update', { active: false });
+      return;
+    }
+    const bounds = mainWindow.getBounds();
+    const tl =
+      typeof screen.screenToDipPoint === 'function'
+        ? screen.screenToDipPoint({ x: phys.left, y: phys.top })
+        : { x: phys.left, y: phys.top };
+    const br =
+      typeof screen.screenToDipPoint === 'function'
+        ? screen.screenToDipPoint({ x: phys.right, y: phys.bottom })
+        : { x: phys.right, y: phys.bottom };
+    mainWindow.webContents.send('typing-box-update', {
+      active: true,
+      left: tl.x - bounds.x,
+      top: tl.y - bounds.y,
+      right: br.x - bounds.x,
+      bottom: br.y - bounds.y
+    });
+  };
   createWindow();
+
+  if (process.env.SNOOPY_SMOKE_TEST !== '1') {
+    typingPollInterval = setInterval(() => {
+      if (!cursorController || appState.guardLocked || appState.paused) return;
+      cursorController.queryTypingBox();
+    }, 360);
+  }
 
   const trayIcon = createTrayIcon();
   tray = new Tray(trayIcon);
@@ -827,6 +859,7 @@ app.whenReady().then(() => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   if (cursorPollInterval) clearInterval(cursorPollInterval);
+  if (typingPollInterval) clearInterval(typingPollInterval);
   if (updateCheckInterval) clearInterval(updateCheckInterval);
   if (cursorController) cursorController.destroy();
 });

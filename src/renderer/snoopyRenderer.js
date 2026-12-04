@@ -63,7 +63,14 @@ class SnoopyRenderer {
       santaBody2: '../assets/rig/christmas/santa_body_2.png',
       santaBoot: '../assets/rig/christmas/santa_boot.png',
       danceSheet: '../assets/rig/dance_sheet.png',
-      glassPress: '../assets/rig/snoopy_glass_press.png'
+      glassPress: '../assets/rig/snoopy_glass_press.png',
+      loupe1: '../assets/rig/loupe/loupe_1.png',
+      loupe2: '../assets/rig/loupe/loupe_2.png',
+      loupe3: '../assets/rig/loupe/loupe_3.png',
+      loupe4: '../assets/rig/loupe/loupe_4.png',
+      loupe5: '../assets/rig/loupe/loupe_5.png',
+      loupe6: '../assets/rig/loupe/loupe_6.png',
+      loupe7: '../assets/rig/loupe/loupe_7.png'
     };
 
     let remaining = Object.keys(files).length;
@@ -449,6 +456,8 @@ class SnoopyRenderer {
 
     if (isPressedOnGlass) {
       this._drawScreenGlassPress(ctx, pet, t);
+    } else if ((renderPet.state === 'loupe_approach' || renderPet.state === 'loupe_watch') && this.parts.loupe1) {
+      this._drawLoupeReal(ctx, renderPet, t);
     } else if (renderPet.state === 'christmas') {
       this._drawChristmasSequence(ctx, renderPet, t);
     } else if (renderPet.state === 'get_cold') {
@@ -664,6 +673,44 @@ class SnoopyRenderer {
     ctx.translate(dx, dy);
     ctx.scale(sx, sy);
     ctx.drawImage(img, -w * 0.5, -h + 4, w, h);
+    ctx.restore();
+  }
+
+  /**
+   * Snoopy Detective con Lupa (7 poses reales):
+   *  - 'loupe_approach': camina hacia el recuadro de texto sosteniendo su lupa (poses 1, 3, 5, 6)
+   *  - 'loupe_watch': se inclina y observa atentamente mientras escribes (poses 6, 2, 4, 7)
+   */
+  _drawLoupeReal(ctx, pet, t) {
+    const isWalking = pet.state === 'loupe_approach';
+    let img;
+    let bob = 0;
+    let tilt = 0;
+
+    if (isWalking) {
+      const walkFrames = [this.parts.loupe1, this.parts.loupe3, this.parts.loupe5, this.parts.loupe6];
+      const idx = Math.floor(Math.abs(pet.walkPhase) * 0.72) % walkFrames.length;
+      img = walkFrames[idx] || this.parts.loupe1;
+      bob = -Math.abs(Math.sin(pet.walkPhase)) * 4.5;
+      tilt = Math.sin(pet.walkPhase) * 0.045 + 0.03;
+    } else {
+      // Observando atentamente mientras el usuario escribe: alterna entre inclinarse con la lupa
+      // hacia arriba, medio y bien pegadito mirando el texto!
+      const watchFrames = [this.parts.loupe6, this.parts.loupe2, this.parts.loupe4, this.parts.loupe7];
+      const poseIdx = (pet.loupePoseIdx || 0) % watchFrames.length;
+      img = watchFrames[poseIdx] || this.parts.loupe6;
+      const pulse = pet.loupePulse || 0;
+      bob = Math.sin(t * 3.4) * 1.3 - pulse * 3.2;
+      tilt = Math.sin(t * 2.1) * 0.03 + pulse * 0.04;
+    }
+
+    if (!img) return;
+    const dw = 124;
+    const dh = 113;
+    ctx.save();
+    ctx.translate(0, bob);
+    ctx.rotate(tilt);
+    ctx.drawImage(img, -dw * 0.5, -dh + 6, dw, dh);
     ctx.restore();
   }
 
