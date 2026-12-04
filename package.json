@@ -1,0 +1,81 @@
+{
+  "name": "snoopy-desktop-pet",
+  "version": "1.0.0",
+  "description": "Versión animada y viva de Snoopy como mascota de escritorio estilo Desktop Goose",
+  "author": "Luis Miguel",
+  "main": "src/main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/luismiguel9117/SNOOPY-PET.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win",
+    "publish": "electron-builder --win --publish always"
+  },
+  "keywords": [
+    "snoopy",
+    "desktop-pet",
+    "desktop-goose",
+    "electron"
+  ],
+  "license": "MIT",
+  "build": {
+    "appId": "com.luismiguel9117.snoopypet",
+    "productName": "Snoopy Desktop Pet",
+    "copyright": "Copyright © 2026 Luis Miguel",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!src/assets/snoopy_walk_sheet.png"
+    ],
+    "asarUnpack": [
+      "src/assets/tray-icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Snoopy-Desktop-Pet-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Snoopy Desktop Pet",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "language": "1034"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "luismiguel9117",
+        "repo": "SNOOPY-PET",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

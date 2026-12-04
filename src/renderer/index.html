@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <title>Snoopy Desktop Pet</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Velo oscuro desenfocado del modo "Cuidar la casa" (detrás de Snoopy para que él siga nítido vigilando!) -->
+  <div id="guard-backdrop"></div>
+
+  <div id="notes-layer"></div>
+  <canvas id="pet-canvas"></canvas>
+
+  <!-- Globito de diálogo minimalista sobre Snoopy para ingresar contraseña -->
+  <form id="guard-bubble" autocomplete="off" aria-hidden="true">
+    <div id="guard-bubble-msg" class="guard-bubble-msg">¿Contraseña? 🐾</div>
+    <div class="guard-bubble-row">
+      <input id="guard-password-input" type="password" placeholder="Escribe aquí..." />
+      <button type="submit" class="guard-bubble-go" title="Enviar">→</button>
+    </div>
+    <div class="guard-bubble-tail"></div>
+  </form>
+
+  <!-- Modal para crear o cambiar la contraseña -->
+  <div id="pwd-setup-overlay" aria-hidden="true">
+    <form id="pwd-setup-card" class="guard-card" autocomplete="off">
+      <div class="guard-badge">🔑 CONTRASEÑA DE SNOOPY</div>
+      <h2 id="pwd-setup-title" class="guard-title">Crea tu contraseña</h2>
+      <p id="pwd-setup-sub" class="guard-sub">Snoopy la pedirá cada vez que le pidas cuidar la casa.</p>
+      <input id="pwd-new-input" type="password" class="guard-full-input" placeholder="Nueva contraseña..." />
+      <input id="pwd-confirm-input" type="password" class="guard-full-input" placeholder="Confirma la contraseña..." />
+      <div id="pwd-setup-error" class="guard-error"></div>
+      <div class="guard-actions">
+        <button type="button" id="pwd-cancel-btn" class="guard-btn secondary">Cancelar</button>
+        <button type="submit" id="pwd-save-btn" class="guard-btn">Guardar y cuidar la casa</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Panel Visual de Control de Snoopy (Trajes, Acciones y Ajustes) -->
+  <div id="control-panel" aria-hidden="true">
+    <div id="panel-header" class="panel-header">
+      <div class="panel-brand">
+        <span class="panel-dot"></span>
+        <span>Casita de Control · Snoopy</span>
+      </div>
+      <button id="panel-close-btn" class="panel-close" title="Cerrar panel">×</button>
+    </div>
+
+    <div class="panel-tabs" role="tablist">
+      <button class="panel-tab active" data-tab="outfits">👕 Trajes</button>
+      <button class="panel-tab" data-tab="actions">🎬 Acciones</button>
+      <button class="panel-tab" data-tab="settings">⚙️ Ajustes</button>
+    </div>
+
+    <!-- Pestaña 1: Trajes con miniaturas reales -->
+    <div class="panel-body active" data-panel="outfits">
+      <div class="outfit-grid">
+        <button class="outfit-card active" data-cmd="outfit_classic" data-outfit="classic">
+          <div class="outfit-thumb"><img src="../assets/rig/classic_thumb.png" alt="Clásico" draggable="false" /></div>
+          <span class="outfit-name">Clásico</span>
+        </button>
+        <button class="outfit-card" data-cmd="outfit_dino" data-outfit="dino">
+          <div class="outfit-thumb"><img src="../assets/rig/snoopy_dino.png" alt="Dinosaurio" draggable="false" /></div>
+          <span class="outfit-name">Dinosaurio</span>
+        </button>
+        <button class="outfit-card" data-cmd="outfit_puffer" data-outfit="puffer">
+          <div class="outfit-thumb"><img src="../assets/rig/cold_5_puffer.png" alt="Invierno" draggable="false" /></div>
+          <span class="outfit-name">Invierno</span>
+        </button>
+        <button class="outfit-card" data-cmd="outfit_police" data-outfit="police">
+          <div class="outfit-thumb"><img src="../assets/rig/police_1_patrol.png" alt="Policía" draggable="false" /></div>
+          <span class="outfit-name">Policía</span>
+        </button>
+        <button class="outfit-card" data-cmd="outfit_joecool" data-outfit="joecool">
+          <div class="outfit-thumb"><img src="../assets/rig/joe_cool.png" alt="Joe Cool" draggable="false" /></div>
+          <span class="outfit-name">Joe Cool</span>
+        </button>
+        <button class="outfit-card" data-cmd="outfit_santa" data-outfit="santa">
+          <div class="outfit-thumb"><img src="../assets/rig/christmas/xmas_10.png" alt="Navidad" draggable="false" /></div>
+          <span class="outfit-name">Navidad</span>
+        </button>
+      </div>
+      <button class="panel-cta-guard" data-cmd="guard_house">
+        🛡️ Cuidar la casa (Bloquear con contraseña)
+      </button>
+    </div>
+
+    <!-- Pestaña 2: Acciones y Travesuras -->
+    <div class="panel-body" data-panel="actions">
+      <div class="panel-section-label">Aventuras y relax</div>
+      <div class="action-grid">
+        <button class="action-tile" data-cmd="christmas"><span>🎅</span><small>Navidad</small></button>
+        <button class="action-tile" data-cmd="get_cold"><span>🥶</span><small>¡Hace frío!</small></button>
+        <button class="action-tile" data-cmd="aviator"><span>✈️</span><small>Barón Rojo</small></button>
+        <button class="action-tile" data-cmd="feed_snoopy"><span>🍖</span><small>Dar comida</small></button>
+        <button class="action-tile" data-cmd="sleep_doghouse"><span>💤</span><small>Dormir</small></button>
+        <button class="action-tile" data-cmd="read_book"><span>📖</span><small>Leer libro</small></button>
+        <button class="action-tile" data-cmd="listen_music"><span>🎧</span><small>Música</small></button>
+        <button class="action-tile" data-cmd="happy_dance"><span>🎵</span><small>Happy Dance</small></button>
+      </div>
+      <div class="panel-section-label">Travesuras y frases</div>
+      <div class="action-grid">
+        <button class="action-tile" data-cmd="steal_cursor"><span>🖱️</span><small>Robar mouse</small></button>
+        <button class="action-tile" data-cmd="bring_note"><span>📝</span><small>Traer nota</small></button>
+        <button class="action-tile" data-cmd="bring_polaroid"><span>📷</span><small>Polaroid</small></button>
+        <button class="action-tile" data-cmd="say_thought"><span>💭</span><small>Frase</small></button>
+      </div>
+    </div>
+
+    <!-- Pestaña 3: Ajustes -->
+    <div class="panel-body" data-panel="settings">
+      <div class="setting-row">
+        <span>Tamaño de Snoopy</span>
+        <div class="seg-group">
+          <button class="seg-btn" data-cmd="size_small" data-size="small">S</button>
+          <button class="seg-btn active" data-cmd="size_normal" data-size="normal">M</button>
+          <button class="seg-btn" data-cmd="size_large" data-size="large">L</button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <span>Nivel de travesuras</span>
+        <div class="seg-group">
+          <button class="seg-btn" data-cmd="mischief_low" data-level="low">Suave</button>
+          <button class="seg-btn active" data-cmd="mischief_normal" data-level="normal">Normal</button>
+          <button class="seg-btn" data-cmd="mischief_chaos" data-level="chaos">Caos</button>
+        </div>
+      </div>
+
+      <div class="setting-toggles">
+        <button class="toggle-pill active" id="pill-mischief" data-cmd="toggle_mischief">😈 Travesuras: ON</button>
+        <button class="toggle-pill active" id="pill-doghouse" data-cmd="toggle_doghouse">🏠 Casita roja: ON</button>
+        <button class="toggle-pill active" id="pill-sound" data-cmd="toggle_sound">🔊 Sonidos: ON</button>
+        <button class="toggle-pill" id="pill-pause" data-cmd="toggle_pause">⏸ Pausar</button>
+        <button class="toggle-pill span-2" id="pill-autolaunch" data-cmd="toggle_autolaunch">🚀 Iniciar con Windows: OFF</button>
+      </div>
+
+      <div class="update-setting-row">
+        <span id="app-version-label" class="version-badge">Snoopy v1.0.0</span>
+        <button class="update-check-btn" id="btn-check-update" data-cmd="check_updates">🔄 Buscar actualizaciones</button>
+      </div>
+
+      <div class="panel-footer-actions">
+        <button class="footer-btn" data-cmd="clear_notes">🧹 Limpiar notas</button>
+        <button class="footer-btn" data-cmd="change_password">🔑 Contraseña</button>
+        <button class="footer-btn danger" data-cmd="quit">✕ Salir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tarjeta flotante de notificación de actualización de Snoopy -->
+  <div id="update-banner" aria-hidden="true">
+    <div class="update-banner-head">
+      <div class="update-banner-title">
+        <img src="../assets/rig/classic_thumb.png" alt="Snoopy" class="update-mini-icon" draggable="false" />
+        <span id="update-banner-heading">¡Nueva versión de Snoopy!</span>
+      </div>
+      <button type="button" id="update-close-btn" class="update-close" title="Más tarde">×</button>
+    </div>
+    <p id="update-banner-msg" class="update-banner-msg">Hay una actualización lista para descargar.</p>
+    <div id="update-progress-wrap" class="update-progress-wrap">
+      <div id="update-progress-bar" class="update-progress-bar"></div>
+    </div>
+    <div class="update-banner-actions">
+      <button type="button" id="update-later-btn" class="update-btn secondary">Más tarde</button>
+      <button type="button" id="update-primary-btn" class="update-btn primary">⬇ Descargar ahora</button>
+    </div>
+  </div>
+
+  <div id="context-menu" role="menu">
+    <div class="menu-title">Trajes de Snoopy</div>
+    <div class="outfit-bar">
+      <button class="outfit-chip active" data-cmd="outfit_classic" data-outfit="classic" title="Snoopy Clásico">🐾</button>
+      <button class="outfit-chip" data-cmd="outfit_dino" data-outfit="dino" title="Traje Dinosaurio">🦖</button>
+      <button class="outfit-chip" data-cmd="outfit_puffer" data-outfit="puffer" title="Chaqueta de Invierno">🧥</button>
+      <button class="outfit-chip" data-cmd="outfit_police" data-outfit="police" title="Snoopy Policía">👮</button>
+      <button class="outfit-chip" data-cmd="outfit_joecool" data-outfit="joecool" title="Joe Cool">🕶️</button>
+    </div>
+    <div class="menu-sep"></div>
+    <button class="menu-btn panel-open-item" data-cmd="open_panel">✨ Abrir Panel Visual (Ctrl+Shift+S)</button>
+    <button class="menu-btn guard-item" data-cmd="guard_house">🛡️ Cuidar la casa (Bloquear)</button>
+    <div class="menu-sep"></div>
+    <button class="menu-btn" data-cmd="steal_cursor">🖱️ ¡Robar cursor ahora!</button>
+    <button class="menu-btn" data-cmd="bring_note">📝 Traer nota de máquina</button>
+    <button class="menu-btn" data-cmd="bring_polaroid">📷 Traer foto polaroid</button>
+    <button class="menu-btn" data-cmd="aviator">✈️ Modo Barón Rojo (casita)</button>
+    <button class="menu-btn" data-cmd="christmas">🎅 Navidad (Traje + Campana)</button>
+    <button class="menu-btn" data-cmd="get_cold">🥶 ¡Hace frío! (Ponerse chaqueta)</button>
+    <button class="menu-btn" data-cmd="feed_snoopy">🍖 Dar de comer (plato rojo)</button>
+    <button class="menu-btn" data-cmd="read_book">📖 Leer un libro</button>
+    <button class="menu-btn" data-cmd="listen_music">🎧 Escuchar música</button>
+    <button class="menu-btn" data-cmd="happy_dance">🎵 Hacer Happy Dance</button>
+    <button class="menu-btn" data-cmd="sleep_doghouse">💤 Dormir sobre la casita</button>
+    <button class="menu-btn" data-cmd="chase_cursor">🐾 Perseguir mi ratón</button>
+    <button class="menu-btn" data-cmd="summon_woodstock">🐤 Llamar a Woodstock</button>
+    <div class="menu-sep"></div>
+    <button class="menu-btn" data-cmd="toggle_mischief">✓ Travesuras: Activo (Normal)</button>
+    <button class="menu-btn" data-cmd="toggle_doghouse">🏠 Ocultar casita roja</button>
+    <button class="menu-btn" data-cmd="toggle_sound">🔊 Sonidos suaves: Activos</button>
+    <button class="menu-btn" data-cmd="clear_notes">🧹 Cerrar notas y fotos</button>
+    <div class="menu-sep"></div>
+    <button class="menu-btn" data-cmd="toggle_pause">⏸ Pausar a Snoopy</button>
+    <button class="menu-btn danger" data-cmd="quit">✕ Cerrar Snoopy</button>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="./soundEngine.js"></script>
+  <script src="./snoopyRenderer.js"></script>
+  <script src="./petEngine.js"></script>
+</body>
+</html>
