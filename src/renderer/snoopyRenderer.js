@@ -59,6 +59,9 @@ class SnoopyRenderer {
       xmas10: '../assets/rig/christmas/xmas_10.png',
       xmas11: '../assets/rig/christmas/xmas_11.png',
       xmas12: '../assets/rig/christmas/xmas_12.png',
+      santaBody1: '../assets/rig/christmas/santa_body_1.png',
+      santaBody2: '../assets/rig/christmas/santa_body_2.png',
+      santaBoot: '../assets/rig/christmas/santa_boot.png',
       danceSheet: '../assets/rig/dance_sheet.png'
     };
 
@@ -704,56 +707,96 @@ class SnoopyRenderer {
   }
 
   /**
-   * Snoopy vestido de Santa Claus paseando y haciendo sonar su campana dorada!
+   * Dibuja una bota negra de Santa Claus alternando en paso real por detrás del abrigo rojo.
+   */
+  _drawSantaBoot(ctx, phase, stride, lift, isRunning, isBack) {
+    const boot = this.parts.santaBoot;
+    if (!boot) return;
+    const s = Math.sin(phase);
+    const c = Math.cos(phase);
+    const swing = Math.max(0, -s);
+    const fx = c * stride;
+    const fy = -Math.pow(swing, 0.85) * lift;
+    const rot = swing > 0.05 ? (-c * (isRunning ? 0.42 : 0.32) + 0.04) : (-c * (isRunning ? 0.22 : 0.14));
+
+    ctx.save();
+    ctx.translate(2 + fx, -14 + fy);
+    ctx.rotate(rot);
+    if (isBack) ctx.filter = 'brightness(0.75)';
+    ctx.drawImage(boot, -17, -18, 35, 35);
+    ctx.restore();
+  }
+
+  /**
+   * Snoopy vestido de Santa Claus con caminata animada real (botas negras alternando a 60fps
+   * debajo del abrigo rojo + campana dorada balanceándose con cada paso!).
    */
   _drawSantaReal(ctx, pet, t) {
     const st = pet.state;
-    const isMoving =
-      st === 'walk' || st === 'guard_patrol' || st === 'run' || st === 'stalk' || st === 'grab_cursor' ||
-      st === 'chase_cursor' || st === 'drag_note' || st === 'go_roof' || st === 'go_eat';
-    const isDance = st === 'happy_dance';
+    const isRun = st === 'run' || st === 'grab_cursor' || st === 'chase_cursor';
+    const isWalk =
+      st === 'walk' || st === 'guard_patrol' || st === 'drag_note' || st === 'go_roof' || st === 'go_eat';
+    const isStalk = st === 'stalk';
     const isDragged = st === 'dragged';
+    const isPetted = st === 'petted';
+    const isEat = st === 'eat';
+    const cycle = pet.walkPhase;
 
-    // Alterna entre xmas10 y xmas11 para que la campana dorada se mueva alegremente al caminar o bailar!
-    const bellCycle = isDance
-      ? Math.floor(t * 7) % 3
-      : isMoving
-        ? Math.floor(Math.abs(pet.walkPhase) * 0.7) % 2
+    // Usar el rig articulado (cuerpo normalizado + botas negras reales alternando)
+    const hasRig = this.parts.santaBody1 && this.parts.santaBody2 && this.parts.santaBoot;
+    if (!hasRig) return;
+
+    const bellStep = isWalk || isRun
+      ? Math.floor(Math.abs(cycle) * 0.55) % 2
+      : isPetted
+        ? Math.floor(t * 5) % 2
         : 0;
-    const img =
-      bellCycle === 2
-        ? this.parts.xmas12
-        : bellCycle === 1
-          ? this.parts.xmas11
-          : this.parts.xmas10;
+    const bodyImg = bellStep === 1 ? this.parts.santaBody2 : this.parts.santaBody1;
 
-    let bob = Math.sin(t * 2.6) * 1.3;
-    let tilt = Math.sin(t * 1.8) * 0.02;
-    let sx = 1;
-    let sy = 1;
+    let bob = Math.sin(t * 2.6) * 1.1;
+    let lean = 0;
 
-    if (isDance) {
-      const dp = t * 13;
-      bob = -Math.abs(Math.sin(dp)) * 11;
-      tilt = Math.sin(dp * 0.5) * 0.13;
-      sx = 1 + Math.sin(dp) * 0.04;
-      sy = 1 - Math.sin(dp) * 0.04;
+    if (isWalk) {
+      bob = -Math.abs(Math.sin(cycle)) * 3.8;
+      lean = st === 'drag_note' ? -0.07 : Math.sin(cycle) * 0.04 + 0.025;
+      this._drawSantaBoot(ctx, cycle + Math.PI, 10.5, 7.5, false, true);
+      this._drawSantaBoot(ctx, cycle, 10.5, 7.5, false, false);
+    } else if (isRun) {
+      bob = -Math.abs(Math.sin(cycle)) * 6.5 - 1;
+      lean = st === 'grab_cursor' ? -0.09 : Math.sin(cycle) * 0.06 + 0.07;
+      this._drawSantaBoot(ctx, cycle + Math.PI, 14, 10.5, true, true);
+      this._drawSantaBoot(ctx, cycle, 14, 10.5, true, false);
+    } else if (isStalk) {
+      bob = 3 - Math.abs(Math.sin(cycle)) * 2.2;
+      lean = 0.11;
+      this._drawSantaBoot(ctx, cycle + Math.PI, 9, 6, false, true);
+      this._drawSantaBoot(ctx, cycle, 9, 6, false, false);
     } else if (isDragged) {
-      tilt = Math.max(-0.4, Math.min(0.4, -pet.vx * pet.facing * 0.0014));
-      bob = Math.sin(t * 18) * 2;
-    } else if (isMoving) {
-      const isRun = st === 'run' || st === 'grab_cursor' || st === 'chase_cursor';
-      const hop = Math.abs(Math.sin(pet.walkPhase * (isRun ? 1.0 : 0.85)));
-      bob = -hop * (isRun ? 10 : 5.5);
-      tilt = Math.sin(pet.walkPhase * 0.85) * 0.07 + (isRun ? 0.08 : 0.02);
+      const kick = t * 18;
+      lean = Math.max(-0.34, Math.min(0.34, -pet.vx * pet.facing * 0.0013));
+      this._drawSantaBoot(ctx, kick + Math.PI, 11, 9, true, true);
+      this._drawSantaBoot(ctx, kick, 11, 9, true, false);
+    } else {
+      if (isEat) {
+        bob = 4 + Math.sin(t * 16) * 2;
+        lean = 0.28;
+      } else if (isPetted) {
+        bob = Math.sin(t * 9) * 2.2;
+        lean = Math.sin(t * 8) * 0.05;
+      }
+      // De pie quieto: las dos botas negras apoyadas firmemente en el suelo
+      ctx.save();
+      ctx.filter = 'brightness(0.76)';
+      ctx.drawImage(this.parts.santaBoot, -20, -32, 35, 35);
+      ctx.restore();
+      ctx.drawImage(this.parts.santaBoot, -10, -32, 35, 35);
     }
 
-    const w = 122, h = 116;
+    // Abrigo rojo + cabeza + barba + campana dorada por encima de las botas
     ctx.save();
     ctx.translate(0, bob);
-    ctx.rotate(tilt);
-    ctx.scale(sx, sy);
-    ctx.drawImage(img, -w * 0.5, -h + 4, w, h);
+    ctx.rotate(lean);
+    ctx.drawImage(bodyImg, -55, -120, 122, 113);
     ctx.restore();
   }
 

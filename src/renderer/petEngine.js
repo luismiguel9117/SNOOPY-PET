@@ -1145,7 +1145,17 @@ class SnoopyPetEngine {
         this._showToast('🦖 ¡Snoopy Dinosaurio activado!');
         break;
       case 'outfit_santa':
-        this.triggerAction('christmas');
+        this.pet.outfit = 'santa';
+        if (window.snoopyAPI) window.snoopyAPI.syncState({ outfit: 'santa' });
+        this._triggerSquash(1.14, 0.88);
+        this.sound.playBell(true);
+        this._spawnSnowflakes(6);
+        this.pet.speechStyle = 'thought';
+        this.pet.speechText = '¡JO, JO, JO! 🔔';
+        this.pet.speechMaxTimer = 2.4;
+        this.pet.speechTimer = 2.4;
+        this.triggerAction('walk');
+        this._showToast('🎅 ¡Snoopy Papá Noel caminando!');
         break;
       case 'outfit_joecool':
         this.pet.outfit = 'joecool';
